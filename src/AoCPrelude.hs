@@ -2,6 +2,7 @@
 module AoCPrelude (
   runDay,
   module Data.List,
+  module Data.List.Extra,
   -- module Data.String.Interpolate,
   module Flow,
   -- Parsing
@@ -15,10 +16,11 @@ module AoCPrelude (
   applyN, applyAll, applyNScan,
   scanUntilNothing,
   within, betweenOrd, firstJusts,
-  converge
+  converge, maximumOnMaybe
   ) where
 
 import Data.List
+import Data.List.Extra
 import Data.String.Interpolate
 import Flow
 -- import Text.Megaparsec hiding (State)
@@ -131,3 +133,7 @@ converge f k = go $ iterate f k
       | x == y    = x
       | otherwise = go (y:ys)
     go _ = error "iterate is infinite, so this should never happen"
+
+maximumOnMaybe :: Ord b => (a -> b) -> [a] -> Maybe a
+maximumOnMaybe _ [] = Nothing
+maximumOnMaybe p xs = Just (maximumOn p xs)
