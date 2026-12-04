@@ -87,7 +87,7 @@ buildTreeSet css = Set.fromList
 ------------------
 
 {-
-Rough sketch of the algorthim:
+Rough sketch of the algorithm:
 1. Find the smallest Coord in the Set. That's the top left corner of the square.
 2. Find every possible top right corner of the square given that top left corner.
 3. For each potential top right corner, you know exactly where each of the other
