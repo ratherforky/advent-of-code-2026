@@ -1,14 +1,21 @@
 {-# language MultilineStrings #-}
-{-# LANGUAGE ImportQualifiedPost #-}
+{-# language ImportQualifiedPost #-}
+{-# language PartialTypeSignatures #-}
 module Day4 where
 
 import AoCPrelude
-import Data.Maybe (catMaybes)
+import Data.Maybe (catMaybes, fromJust)
+
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+
 
 import Queue (Queue)
 import Queue qualified as Q
 
-import Debug.Trace (traceShowId)
+import Debug.Trace (traceShowId, traceShow)
+import Data.List.NonEmpty (nonEmpty)
 
 -------------
 -- Parsing --
@@ -110,17 +117,54 @@ runTask1 = runDay 4 task1
 -- Task 2 --
 ------------
 
-runTask2 :: IO Int
-runTask2 = runDay (error "add day number") task2
 
--- >>> task2 egInput
+egInput2 :: String
+egInput2 = """
+rro??
+?g
+?g???
+??r?????
+??g?
+??
+yy?v?o
+???v
+b?g??
+?y??v?or
+????r?o
+??
+?????
+?r??v?r
+"""
 
+findLowestMod :: Map Colour [Int] -> Int
+findLowestMod m
+  | Map.size m <= 1 = 1
+  | otherwise = fromJust $ find (modValid m) [2..]
 
--- Wayyyyyyy too slow. Rethink needed.
+modValid :: Map Colour [Int] -> Int -> Bool
+modValid mc n
+  = mc
+    |> Map.elems
+    |> map (map (`mod` n) .> Set.fromList)
+    |> (\sets -> sum (map Set.size sets) == Set.size (Set.unions sets))
+
+-- >>> task2 egInput2
+-- 16
+
 task2 :: String -> Int
 task2
   = filter (/= '\n')
  .> parseInput barcodeP
- .> findValidPrint
+ .> (`zip` [0..])
+ .> (>>= (\(maybeC, i) -> case maybeC of
+              Nothing -> []
+              Just c  -> [(c, [i])]
+    ))
+ .> Map.fromListWith (++)
+ .> findLowestMod
+
+
+runTask2 :: IO Int
+runTask2 = runDay 4 task2
 
 

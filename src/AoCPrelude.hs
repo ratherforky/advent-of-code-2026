@@ -21,7 +21,6 @@ module AoCPrelude (
 
 import Data.List
 import Data.List.Extra
-import Data.String.Interpolate
 import Flow
 -- import Text.Megaparsec hiding (State)
 -- import Text.Megaparsec.Char
@@ -34,13 +33,13 @@ import Data.Char
 
 
 runDay :: Int -> (String -> b) -> IO b
-runDay day task = task <$> readFile [i|src/inputs/Day#{day}Input.txt|]
+runDay day task = task <$> readFile ("src/inputs/Day" ++ show day ++ "Input.txt")
 
 parseInput :: Parser a -> String -> a
 parseInput parser = parseMaybe parser .> fromJust
 
 everyLine :: Parser a -> Parser [a]
-everyLine parser = many (parser <* (void newline <|> eof))
+everyLine parser = some (parser <* (void newline <|> eof))
 
 newline :: Parser Char
 newline = char '\n'

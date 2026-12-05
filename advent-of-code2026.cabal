@@ -31,7 +31,6 @@ library
                       mtl,
                       process,
                       queues,
-                      string-interpolate,
                       todo,
                       yoda
     hs-source-dirs:   src
