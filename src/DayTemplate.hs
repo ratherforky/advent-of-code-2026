@@ -1,4 +1,6 @@
 {-# language MultilineStrings #-}
+{-# language ImportQualifiedPost #-}
+{-# language PartialTypeSignatures #-}
 module DayTemplate where
 
 import AoCPrelude

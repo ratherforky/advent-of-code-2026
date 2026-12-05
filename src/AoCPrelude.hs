@@ -1,18 +1,21 @@
 {-# language QuasiQuotes #-}
 module AoCPrelude (
-  runDay,
+  -- Types/Type synonyms
+  UInt,
+  -- Re-export modules
   module Data.List,
   module Data.List.Extra,
   -- module Data.String.Interpolate,
   module Flow,
   -- Parsing
   module Text.Yoda,
-  parseInput, digit, int, intSigned, integral,
+  parseInput, digit, int, uint, intSigned, integral,
   everyLine, manyIgnoreWhitespace, tok, delim, delim',
   whitespace, spaces,
   -- module Text.Pretty.Simple,
   void,
   -- Misc
+  runDay,
   applyN, applyAll, applyNScan,
   scanUntilNothing,
   within, betweenOrd, firstJusts,
@@ -31,6 +34,8 @@ import Data.Maybe
 import Data.Foldable
 import Data.Char
 
+-- Unsigned int: https://en.wikipedia.org/wiki/Word_(computer_architecture)
+type UInt = Word
 
 runDay :: Int -> (String -> b) -> IO b
 runDay day task = task <$> readFile ("src/inputs/Day" ++ show day ++ "Input.txt")
@@ -55,6 +60,9 @@ spaces = () <$ many (char ' ')
 
 int :: Parser Int
 int = read <$> some digit
+
+uint :: Parser UInt
+uint = read <$> some digit
 
 digit :: Parser Char
 digit = satisfy isDigit
