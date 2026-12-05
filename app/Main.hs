@@ -1,6 +1,6 @@
 module Main where
 
-import Day3 (task1, task2)
+import Day4
 
 main :: IO ()
-main = readFile "src/inputs/Day3InputBig.txt" >>= (print . task2)
+main = print (task2 egInput)
