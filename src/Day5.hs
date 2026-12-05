@@ -9,7 +9,7 @@ import AoCPrelude
 import Data.Set qualified as Set
 
 import Test.QuickCheck
-import Debug.Trace (traceShowId)
+import Debug.Trace (traceShowId, traceShow)
 
 -------------
 -- Parsing --
@@ -55,8 +55,11 @@ buttonsP = manyIgnoreWhitespace buttonP
 -- Unsigned int: https://en.wikipedia.org/wiki/Word_(computer_architecture)
 -- type UInt = Word -- In AoCPrelude
 
-newtype Display = Display {unDisplay :: UInt}
+newtype Display = Display UInt
   deriving (Show, Eq, Ord, Arbitrary)
+
+unDisplay :: Display -> UInt
+unDisplay (Display n) = n
 
 -- >>> toRevDigits (Display 134)
 -- [4,3,1]
@@ -177,7 +180,6 @@ buttonCombinations bs
 task1 :: String -> UInt
 task1
   = parseInput buttonsP
- .> traceShowId
  .> buttonCombinations
  .> map (pushButtons (Display 0) .> unDisplay)
  .> Set.fromList
@@ -191,10 +193,27 @@ runTask1 = runDay 5 task1
 ------------
 
 -- >>> task2 egInput
+-- 35332647
 
-task2 :: String -> Int
-task2
-  = error "todo"
+task2 :: String -> UInt
+task2 str
+  = dfs Set.empty (Display 0)
+    |> Set.toList
+    |> map unDisplay
+    |> sum
+  where
+    buttons = parseInput buttonsP str
 
-runTask2 :: IO Int
-runTask2 = runDay (error "add day number") task2
+    dfs visited display
+      = foldl' dfs visited'
+          [ display'
+          | b <- buttons
+          , let display' = pushButton b display
+          , display' < Display 10000
+          , Set.notMember display' visited'
+          ]
+      where
+        visited' = Set.insert display visited
+
+runTask2 :: IO UInt
+runTask2 = runDay 5 task2
