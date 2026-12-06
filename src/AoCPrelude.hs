@@ -11,7 +11,7 @@ module AoCPrelude (
   module Text.Yoda,
   parseInput, digit, int, uint, intSigned, integral,
   everyLine, manyIgnoreWhitespace, tok, delim, delim',
-  whitespace, spaces,
+  whitespace, spaces, newlineP, newlineOrEndP,
   -- module Text.Pretty.Simple,
   void,
   -- Misc
@@ -44,10 +44,13 @@ parseInput :: Parser a -> String -> a
 parseInput parser = parseMaybe parser .> fromJust
 
 everyLine :: Parser a -> Parser [a]
-everyLine parser = some (parser <* (void newline <|> eof))
+everyLine parser = some (parser <* newlineOrEndP)
 
-newline :: Parser Char
-newline = char '\n'
+newlineP :: Parser ()
+newlineP = void $ char '\n'
+
+newlineOrEndP :: Parser ()
+newlineOrEndP = newlineP <|> eof
 
 manyIgnoreWhitespace :: Parser a -> Parser [a]
 manyIgnoreWhitespace parser = many (parser <* (whitespace <|> eof))
@@ -95,7 +98,6 @@ delim' startP elementP delimiterP terminatorP = do
   lastElement <- elementP
   _ <- terminatorP
   pure (elements ++ [lastElement])
-
 
 applyN :: Int -> (a -> a) -> a -> a
 applyN n0 f = go n0

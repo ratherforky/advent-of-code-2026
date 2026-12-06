@@ -32,9 +32,6 @@ cellP = Empty <$ char '.'
 treeLineP :: Parser [Cell]
 treeLineP = some cellP
 
-newlineOrEndP :: Parser ()
-newlineOrEndP = void (char '\n') <|> eof
-
 forrestP :: Parser [[Cell]]
 forrestP = some (treeLineP <* newlineOrEndP)
 
