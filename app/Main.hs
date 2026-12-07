@@ -1,6 +1,6 @@
 module Main where
 
-import Day4
+import Day6
 
 main :: IO ()
-main = runTask2 >>= print
+main = runTask2

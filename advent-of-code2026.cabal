@@ -27,16 +27,20 @@ library
     -- other-extensions:
     build-depends:    base,
                       apecs,
+                      apecs-gloss,
                       bimap,
                       containers,
                       extra,
                       fgl,
                       flow,
+                      gloss,
+                      linear,
                       mtl,
                       process,
                       queues,
                       QuickCheck,
                       todo,
+                      witch,
                       yoda
     hs-source-dirs:   src
     -- ghc-options: -ddump-simpl -dsuppress-idinfo -dsuppress-module-prefixes -ddump-splices
