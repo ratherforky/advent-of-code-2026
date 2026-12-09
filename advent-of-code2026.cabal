@@ -39,6 +39,7 @@ library
                       process,
                       queues,
                       QuickCheck,
+                      random,
                       todo,
                       witch,
                       yoda

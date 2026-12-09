@@ -7,6 +7,7 @@
 {-# LANGUAGE InstanceSigs #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE MultiWayIf #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 module Day6 where
 
 import AoCPrelude
@@ -24,6 +25,10 @@ import Linear ( (*^), V2(..), norm, signorm )
 import Data.Traversable (for)
 import Witch
 import Data.Foldable (for_)
+import Data.IntMap.Strict (IntMap)
+import Data.IntMap.Strict qualified as IntMap
+import Data.Tuple.Extra (both)
+import System.Random (randomRIO)
 
 -------------
 -- Parsing --
@@ -75,10 +80,10 @@ task1 str
   = Graph.nodes g
     |> minimumOn (\v -> Graph.level v g |> map snd |> sum)
   where
-    g = str
-        |> parseInput inputP
-        |> makeGraph
+    g = graphFromStr str
 
+graphFromStr :: String -> UGr
+graphFromStr = parseInput inputP .> makeGraph
 
 runTask1 :: IO Int
 runTask1 = runDay 6 task1
@@ -92,11 +97,11 @@ Definitely overkill, but I thought it'd be fun to solve this one with
 a physics simulation.
 -}
 
-newtype Vertex = Vertex Int deriving Show
+data Vertex = Vertex Int deriving Show
 instance Component Vertex where type Storage Vertex = Map Vertex
 
-data Edge = Edge Entity Entity
-instance Component Edge where type Storage Edge = Map Edge
+-- data Edge = Edge Entity Entity
+-- instance Component Edge where type Storage Edge = Map Edge
 
 newtype Position = Position (V2 Float) deriving Show
 instance Component Position where type Storage Position = Map Position
@@ -120,11 +125,21 @@ instance Monoid SpringConstant where
   mempty :: SpringConstant
   mempty = 0
 
+newtype Graph = Graph UGr deriving Show
+instance Component Graph where type Storage Graph = Unique Graph
+
+newtype VertexEntityMap = VertexEntityMap (IntMap Entity) deriving Show
+instance Component VertexEntityMap where
+  type Storage VertexEntityMap = Unique VertexEntityMap
+
+
+
 makeWorld "World"
   [ ''Camera
-  , ''Vertex, ''Edge
+  , ''Vertex -- , ''Edge
   , ''Position, ''Velocity, ''Force, ''Movable
   , ''SpringConstant
+  , ''Graph, ''VertexEntityMap
   ]
 
 type System' a = System World a
@@ -139,12 +154,12 @@ display :: Display
 display = InWindow "AoC Day 6" (1024, 1024) (10, 10)
 
 
-initialise :: [(Int, Position)] -> [(Int, [Int])] -> System' ()
-initialise fixedVertices connections = do
+initialise :: [(Int, Position)] -> UGr -> System' ()
+initialise fixedVertices g = do
   set global ( Camera 0 20 )
   set global ( SpringConstant 0.1 )
 
-  vertexEntityMap <- for vertexes $ \vertex -> do
+  vertexEntityList <- for (Graph.nodes g) $ \vertex -> do
 
     entID <- case lookup vertex fixedVertices of
       Just pos -> newEntity (Vertex vertex, pos, Movable False)
@@ -158,16 +173,8 @@ initialise fixedVertices connections = do
 
     pure (vertex, entID)
 
-  for_ edges $ \(src, dst) -> do
-    maybe (error "Entity lookup failed") newEntity_ $ do
-      srcID <- lookup src vertexEntityMap
-      dstID <- lookup dst vertexEntityMap
-      Just (Edge srcID dstID)
+  newEntity_ (Graph g, VertexEntityMap (IntMap.fromList vertexEntityList))
 
-  pure ()
-  where
-    vertexes = connections >>= (uncurry (:)) |> nub
-    edges = connections >>= (\(x,xs) -> map (x,) xs)
 
 draw :: System' Picture
 draw = do
@@ -183,44 +190,97 @@ translate' (V2 x y) = translate x y
 
 step :: Float -> System' ()
 step dt = do
+  liftIO (putStrLn "step")
   resetForces
-  edgeRepel
+  -- edgeForces
+  -- secondOrder
+  repulsion
   updateVelocities dt
   stepPosition dt
-  inextensibleEdge
+  inextensibleEdges
 
 resetForces :: System' ()
 resetForces = cmap (\(Force _) -> Force 0)
 
-edgeRepel :: System' ()
-edgeRepel = do
-  cmapM_ $ \(Edge src dst) -> do
-    Position srcPos <- get src
-    Position dstPos <- get dst
-    let diffVec = dstPos - srcPos
-        dfv
-          | diffVec <= 0.01 = 1
-          | otherwise = signorm diffVec
-
-    -- liftIO $ print dfv
-    modify src $ \(Force fv) -> Force (fv - dfv)
-    modify dst $ \(Force fv) -> Force (fv + dfv)
-
-
--- edgeForces :: System' ()
--- edgeForces = do
---   SpringConstant k <- get global
+-- edgeRepel :: System' ()
+-- edgeRepel = do
 --   cmapM_ $ \(Edge src dst) -> do
---     (Position srcPos) <- get src
---     (Position dstPos) <- get dst
+--     Position srcPos <- get src
+--     Position dstPos <- get dst
 --     let diffVec = dstPos - srcPos
 --         dfv
---           | diffVec <= 0.01 = k *^ 1
---           | otherwise = k *^ (diffVec - signorm diffVec)
-    
---     liftIO $ print dfv
---     modify src $ \(Force fv) -> Force (fv + dfv)
---     modify dst $ \(Force fv) -> Force (fv - dfv)
+--           | diffVec <= 0.01 = 1
+--           | otherwise = signorm diffVec
+
+--     -- liftIO $ print dfv
+--     modify src $ \(Force fv) -> Force (fv - dfv)
+--     modify dst $ \(Force fv) -> Force (fv + dfv)
+
+repulsion :: System' ()
+repulsion = do
+  cmapM_ $ \(Vertex v, Position p, srcE :: Entity) -> do
+    cmapM_ $ \(Vertex v', Position p') -> do
+      if v == v' then
+        pure ()
+      else do
+        randDir <- liftIO $ do
+          x <- randomRIO (0,1)
+          y <- randomRIO (0,1)
+          pure (V2 x y)
+
+        let diffVec = p' - p
+            dfv
+              | diffVec <= 0.0001 = 0.01 *^ randDir
+              | otherwise = 0.5 * (1 / ((norm diffVec) ^ (2 :: Int))) *^ signorm diffVec
+
+        modify srcE $ \(Force fv) -> Force (fv - dfv)
+
+
+
+
+edgeForces :: System' ()
+edgeForces = do
+  SpringConstant k <- get global
+
+  cmapM_ $ \(Graph g, VertexEntityMap ve) -> do
+    for_ (Graph.edges g) $ \(src, dst) -> do
+      let srcE = ve IntMap.! src
+          dstE = ve IntMap.! dst
+
+      Position srcPos <- get srcE
+      Position dstPos <- get dstE
+
+      let diffVec = dstPos - srcPos
+          dfv
+            | diffVec <= 0.001 = k *^ 1
+            | otherwise = k *^ (diffVec - signorm diffVec)
+
+      liftIO $ print dfv
+      modify srcE $ \(Force fv) -> Force (fv + dfv)
+      modify dstE $ \(Force fv) -> Force (fv - dfv)
+
+
+secondOrder :: System' ()
+secondOrder = do
+  cmapM_ $ \(Graph g, VertexEntityMap ve) -> do
+    cmapM_ $ \(Vertex vertex, Velocity srcPos) -> do
+      let secondOrderNeighbours
+            = Graph.neighbors g vertex
+              |> concatMap (Graph.neighbors g)
+              |> map (ve IntMap.!)
+
+      let srcE = ve IntMap.! vertex
+      for_ secondOrderNeighbours $ \dstE -> do
+        Position dstPos <- get dstE
+
+        let diffVec = dstPos - srcPos
+            dfv
+              | diffVec <= 0.001 = 0.05 *^ 1
+              | otherwise = 0.05 *^ (diffVec - signorm diffVec)
+
+        modify srcE $ \(Force fv) -> Force (fv + dfv)
+
+
 
 updateVelocities :: Float -> System' ()
 updateVelocities dt = do
@@ -229,22 +289,27 @@ updateVelocities dt = do
   cmap $ \(Vertex _, Velocity v, Force fv)
           -> Velocity $ v + (dt *^ (fv / mass))
 
-inextensibleEdge :: System' ()
-inextensibleEdge = cmapM_ $ \(Edge src dst) -> do
-  (Position srcPos, Movable srcMovable) <- get src
-  (Position dstPos, Movable dstMovable) <- get dst
-  let diffVec = dstPos - srcPos
-      unitDiffVec
-        | diffVec <= 0.01 = 1
-        | otherwise = signorm diffVec
+inextensibleEdges :: System' ()
+inextensibleEdges = do
+  cmapM_ $ \(Graph g, VertexEntityMap ve) -> do
+    for_ (Graph.edges g) $ \(src, dst) -> do
+      let srcE = ve IntMap.! src
+          dstE = ve IntMap.! dst
 
+      (Position srcPos, Movable srcMovable) <- get srcE
+      (Position dstPos, Movable dstMovable) <- get dstE
 
-  if norm diffVec > 1 then do
-    if | dstMovable -> set dst (Position $ srcPos + unitDiffVec)
-       | srcMovable -> set src (Position $ dstPos - unitDiffVec)
-       | otherwise  -> liftIO $ putStrLn "Two unmovable vertexes directly connected"
-  else do
-    pure ()
+      let diffVec = dstPos - srcPos
+
+      if diffVec >= 0.01 && norm diffVec > 1 then do
+        liftIO $ print diffVec
+        if | not srcMovable -> set dstE (Position $ srcPos + signorm diffVec) -- set srcE (Position $ dstPos - signorm diffVec)
+           | not dstMovable -> set srcE (Position $ dstPos - signorm diffVec) -- set dstE (Position $ srcPos + signorm diffVec)
+           | srcMovable && dstMovable -> set dstE (Position $ srcPos + signorm diffVec)
+           | otherwise  -> set dstE (Position $ srcPos + signorm diffVec) -- liftIO $ putStrLn "Two unmovable vertexes directly connected"
+      else do
+        liftIO $ putStrLn "ignoring"
+        pure ()
 
 stepPosition :: Float -> System' ()
 stepPosition dt
@@ -254,14 +319,14 @@ stepPosition dt
 runTask2 :: IO ()
 runTask2 = do --runDay (error "add day number") task2
   w <- initWorld
-  let connections = parseInput inputP egInput
+  let g = graphFromStr egInput
   runWith w $ do
     initialise
       [ (1, Position (V2 11 20))
       , (2, Position (V2 10 22))
       , (3, Position (V2 12 20))
       ]
-      connections
+      g
     -- cdebug (\(Boid, Velocity v) -> v)
     play display
          black
