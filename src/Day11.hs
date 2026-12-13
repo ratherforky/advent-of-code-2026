@@ -136,21 +136,24 @@ egInstrs = parseInput instrsP egInput
 
 -- List as non-determinism monad
 foo :: [Int] -> [Instr] -> [Int]
-foo !accs []  = accs
-foo !accs (i@(Instr op cond) : xs)
+foo = foldl' f
+  where
+    f accs i@(Instr op cond)
   -- = traceShow i $ traceShow (length accs) $ traceShow (length $ nub accs) $ flip foo xs $ do
-  = traceShow i $ traceShow (length accs) $
-    traceShow (intervals accs) $ flip foo xs $ do
-      acc <- accs
-      let accRev = applyRevOp acc op
-      case cond of
-        NoGuard     -> [accRev]
-        Guard LT' y -> concat [ [accRev | accRev < y]
-                              , [acc    | acc   >= y]
-                              ]
-        Guard GT' y -> concat [ [accRev | accRev > y]
-                              , [acc    | acc   <= y]
-                              ]
+      = traceShow i $ traceShow (length accs) $
+        traceShow (intervals accs) $ do
+          acc <- accs
+          let accRev = applyRevOp acc op
+          case cond of
+            NoGuard     -> [accRev]
+            Guard LT' y -> concat [ [accRev | accRev < y]
+                                  , [acc    | acc   >= y]
+                                  ]
+            Guard GT' y -> concat [ [accRev | accRev > y]
+                                  , [acc    | acc   <= y]
+                                  ]
+
+
 
 intervals :: [Int] -> [(Int,Int)]
 intervals
@@ -165,20 +168,6 @@ intervals
 
 -- >>> intervals [1,2,3,5,7,8,10]
 -- [(1,3),(5,5),(7,8),(10,10)]
-
--- foo :: Int -> [Instr] -> [Int]
--- foo acc [] = [acc]
--- foo acc (i@(Instr op cond) : xs) = traceShow i $ traceShow acc $ do
---   let accRev = applyRevOp acc op
---   acc' <- case cond of
---             NoGuard     -> [accRev]
---             Guard LT' y -> concat [ [accRev | accRev < y]
---                                   , [acc    | acc   >= y]
---                                   ]
---             Guard GT' y -> concat [ [accRev | accRev > y]
---                                   , [acc    | acc   <= y]
---                                   ]
---   foo acc' xs
 
 applyRevOp :: Int -> InstrType -> Int
 applyRevOp acc op = case op of
