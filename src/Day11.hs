@@ -2,10 +2,11 @@
 {-# language ImportQualifiedPost #-}
 {-# language PartialTypeSignatures #-}
 {-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE InstanceSigs #-}
 module Day11 where
 
 import AoCPrelude
-import Debug.Trace (traceShowId, traceShow)
+import Test.QuickCheck (quickCheck, Arbitrary(..), Gen, suchThat)
 
 -------------
 -- Parsing --
@@ -100,9 +101,9 @@ applyInstrs :: Int -> [Instr] -> Int
 applyInstrs = foldl' f
   where
     f :: Int -> Instr -> Int
-    f acc i@(Instr op cond)
-      | condHolds acc cond = traceShow i $ traceShowId $ applyOp acc op
-      | otherwise = traceShow i $ traceShowId $ acc
+    f acc (Instr op cond)
+      | condHolds acc cond = applyOp acc op
+      | otherwise          =  acc
 
 applyOp :: Int -> InstrType -> Int
 applyOp acc op = case op of
@@ -125,35 +126,102 @@ runTask1 = runDay 11 task1
 -- Task 2 --
 ------------
 
-egInstrs :: Instrs
-egInstrs = parseInput instrsP egInput
 
 -- >>> task2 egInput
--- [423,471,448,496,415,463,456,504,430,478,441,489,422,470,449,497,412,460,459,507,433,481,438,486,424,472,447,495,416,464,455,503,429,477,442,490,421,469,450,498]
+-- 40
 
--- >>> applyInstrs 410 egInstrs
--- 2028
+-- There's an exponential blowup of the state space and memory usage
+-- if you do it `Int` by `Int`. To keep the computation tractable,
+-- we keep track of intervals instead, since many valid solutions are
+-- contiguous with one another.
 
--- List as non-determinism monad
-foo :: [Int] -> [Instr] -> [Int]
-foo = foldl' f
+task2 :: String -> Int
+task2 str
+  = reverse instrs
+    |> foldl' f [(2026, 2026)]
+    |> map intervalSize
+    |> sum
   where
-    f accs i@(Instr op cond)
-  -- = traceShow i $ traceShow (length accs) $ traceShow (length $ nub accs) $ flip foo xs $ do
-      = traceShow i $ traceShow (length accs) $
-        traceShow (intervals accs) $ do
-          acc <- accs
-          let accRev = applyRevOp acc op
+    instrs = parseInput instrsP str
+
+    f :: [(Int, Int)] -> Instr -> [(Int, Int)]
+    f accs (Instr op cond)
+      = mergeIntervals $ do -- List as non-determinism monad
+          acc@(lb,ub) <- accs
+          let accRev@(lbRev,ubRev) = applyRevOp acc op
           case cond of
             NoGuard     -> [accRev]
-            Guard LT' y -> concat [ [accRev | accRev < y]
-                                  , [acc    | acc   >= y]
+            Guard LT' y -> concat [ [ accRev         | ubRev < y]
+                                  , [ (lbRev, y - 1) | lbRev < y && y <= ubRev ]
+                                  , [ (y, ub)        | ub   >= y && y > lb]
+                                  , [ acc            | lb   >= y]
                                   ]
-            Guard GT' y -> concat [ [accRev | accRev > y]
-                                  , [acc    | acc   <= y]
+            Guard GT' y -> concat [ [ accRev         | lbRev > y]
+                                  , [ (y + 1, ubRev) | lbRev <= y && y < ubRev ]
+                                  , [ (lb, y)        | ub   > y && y >= lb]
+                                  , [ acc            | ub   <= y]
                                   ]
 
+intervalSize :: (Int,Int) -> Int
+intervalSize (lb, ub) = 1 + ub - lb
 
+applyRevOp :: (Int,Int) -> InstrType -> (Int,Int)
+applyRevOp (lb,ub) op = case op of
+  SubFrom x -> (x - ub, x - lb)
+  Add x -> (lb - x, ub - x)
+
+mergeIntervals :: [(Int,Int)] -> [(Int,Int)]
+mergeIntervals
+  = sort .> foldr f []
+  where
+    f :: (Int, Int) -> [(Int, Int)] -> [(Int, Int)]
+    f (lb,ub) [] = [(lb,ub)]
+    f (lb,ub) ((lb',ub'):bs)
+      | ub + 1 < lb' || lb - 1 > ub' = (lb,ub) : (lb',ub'):bs
+      | otherwise = (min lb lb', max ub ub') : bs
+
+runTask2 :: IO Int
+runTask2 = runDay 11 task2
+
+-------------
+-- Testing --
+-------------
+
+
+-- >>> mergeIntervals [(423,423),(471,471),(448,448),(496,496),(415,415),(463,463),(456,456),(504,504),(430,430),(478,478),(441,441),(489,489),(422,422),(470,470),(449,449),(497,497),(412,412),(460,460),(459,459),(507,507),(433,433),(481,481),(438,438),(486,486),(424,424),(472,472),(447,447),(495,495),(416,416),(464,464),(455,455),(503,503),(429,429),(477,477),(442,442),(490,490),(421,421),(469,469),(450,450),(498,498)]
+-- [(412,412),(415,416),(421,424),(429,430),(433,433),(438,438),(441,442),(447,450),(455,456),(459,460),(463,464),(469,472),(477,478),(481,481),(486,486),(489,490),(495,498),(503,504),(507,507)]
+
+newtype Interval = Interval (Int,Int) deriving (Show, Eq, Ord)
+
+uninterval :: Interval -> (Int, Int)
+uninterval (Interval xs) = xs
+
+instance Arbitrary Interval where
+  arbitrary :: Gen Interval
+  arbitrary = do
+    x <- arbitrary
+    y <- arbitrary `suchThat` (>= x)
+    pure (Interval (x,y))
+
+  shrink :: Interval -> [Interval]
+  shrink (Interval xs)
+    = xs
+      |> shrink
+      |> filter (\(x,y) -> x <= y)
+      |> fmap Interval
+
+intervalInvariant :: (Int,Int) -> Bool
+intervalInvariant (lb,ub) = lb <= ub
+
+prop_merge_preserves_invariant :: [Interval] -> Bool
+prop_merge_preserves_invariant xs
+  = xs
+    |> map uninterval
+    |> mergeIntervals
+    |> all intervalInvariant
+
+egInstrs :: Instrs
+egInstrs = parseInput instrsP egInput
 
 intervals :: [Int] -> [(Int,Int)]
 intervals
@@ -165,55 +233,3 @@ intervals
     f x ((lb,ub):ys)
       | x + 1 == lb = (x,ub):ys
       | otherwise   = (x,x):(lb,ub):ys
-
--- >>> intervals [1,2,3,5,7,8,10]
--- [(1,3),(5,5),(7,8),(10,10)]
-
-applyRevOp :: Int -> InstrType -> Int
-applyRevOp acc op = case op of
-  SubFrom x -> x - acc
-  Add x -> acc - x
-
-task2 :: String -> Int -- Int
-task2 str
-  = reverse instrs
-    |> foo [2026]
-    -- |> foo 2026
-    -- |> filter (\x -> applyInstrs x instrs == 2026)
-    -- |> nub
-    -- |> sort
-    |> length
-  where
-    instrs = parseInput instrsP str
-
-
--- runTask2 :: IO [Int]
--- runTask2 :: IO Int
-runTask2 :: IO Int
-runTask2 = runDay 11 task2
-
--- ghci> applyInstrs 412 egInstrs
--- Instr (Add 48) (Guard LT' 460)
--- 460  503
--- Instr (SubFrom 1538) NoGuard
--- 1078 1035
--- Instr (SubFrom 2109) (Guard GT' 1055)
--- 1031 1035
--- Instr (Add 513) NoGuard
--- 1544 1548
--- Instr (Add (-8)) (Guard GT' 1554)
--- 1544 1548
--- Instr (SubFrom 3937) NoGuard
--- 2393 2389
--- Instr (SubFrom 4773) (Guard GT' 2385)
--- 2380 2384
--- Instr (Add 1) (Guard GT' 2380)
--- 2380 2385
--- Instr (SubFrom 4765) (Guard LT' 2382)
--- 2385 2385
--- Instr (Add (-1)) (Guard LT' 2384)
--- 2385 2385
--- Instr (SubFrom 4769) (Guard LT' 2385)
--- 2385 2385
--- Instr (Add (-359)) NoGuard
--- 2026 2026
