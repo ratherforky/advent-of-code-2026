@@ -34,6 +34,7 @@ library
                       containers,
                       extra,
                       fgl,
+                      fgl-visualize,
                       flow,
                       gloss,
                       linear,
